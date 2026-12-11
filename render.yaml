@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: eagler-java-relay-public
+    name: relay-boxserver
     runtime: node
     plan: free
     buildCommand: npm ci --omit=dev
