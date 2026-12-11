@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: relay-boxserver
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: RELAY_PUBLIC
+        value: "1"
+      - key: RELAY_WEB_UI
+        value: "0"
+      - key: RELAY_ALLOW_PRIVATE
+        value: "0"
+      - key: HOST
+        value: 0.0.0.0

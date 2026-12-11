@@ -1,0 +1,1 @@
+web: env RELAY_PUBLIC=1 RELAY_WEB_UI=0 RELAY_ALLOW_PRIVATE=0 HOST=0.0.0.0 node src/server.js

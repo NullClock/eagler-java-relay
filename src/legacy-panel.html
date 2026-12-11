@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Relay connection test</title></head>
+<body>
+<h1>HTTP Server up, relay should be running</h1>
+<h2 id="websocket-status">Testing WebSocket connection...</h2>
+<fieldset>
+  <legend id="preset-heading">Pre-generated tokens for popular servers (youre looking for this probably!!!)</legend>
+  <p>These tokens refresh automatically so u dont need to refresh them every hour. Paste a token into the access token field in your client to play on whatever server.</p>
+  <p id="preset-status" role="status">Loading tokens...</p>
+  <div id="preset-tokens"></div>
+</fieldset>
+<h1>IF YOUR SERVER IS NOT IN THE PREGENERATED SECTION OR U WANNA GENERATE UR OWN TOKENS:</h1>
+<form id="token-form">
+  <fieldset>
+    <legend>generate token</legend>
+    <p><label>Server address <input name="target" placeholder="example: bagelsmp.com" required maxlength="320"></label></p>
+    <p><label>Relay secret (the big letters and numbers thing i gave you in person or in a file) <input name="secret" type="password" required autocomplete="off"></label></p>
+    <button type="submit">Generate token</button>
+    <p id="token-status" role="status"></p>
+    <label>Generated token <textarea id="token-output" readonly rows="4" cols="60"></textarea></label>
+    <p>By the way, token does NOT equal secret and vice versa. Paste your TOKEN into the 'access token' part in your client. SECRETS ARE FOR GENERATING TOKENS, YOU CANNOT USE SECRETS AS A TOKEN!!!!</p>
+  </fieldset>
+</form>
+<p>I made this entire thing in like the middle of the night so it might not look the best or be the fastest but it works, ill update it!!</p>
+<h4>changelogs:</h4>
+<fieldset>
+  <p>12/7/2026 - Fixed everything legit just not working :sob:</p>
+  <p>12/7/2026 - Modified patched java relay to have http server, token generation, pre-generated tokens, like everything</p>
+  <p>12/7/2026 - Forked o_xer's java relay and fixed 5 severe vulnerabilities that allow DoS attacks, information disclosure, and TLS certificate validation issues</p>
+</fieldset>
+<script>
+let displayedExpiry = 0;
+async function refreshPresetTokens() {
+  const message = document.getElementById('preset-status');
+  try {
+    const response = await fetch('/preset-tokens', { cache: 'no-store' });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not load tokens');
+    if (displayedExpiry !== result.expiresAt) {
+      const container = document.getElementById('preset-tokens');
+      container.replaceChildren();
+      for (const server of result.servers) {
+        const paragraph = document.createElement('p');
+        const label = document.createElement('label');
+        label.append(server.target + ' ');
+        const output = document.createElement('textarea');
+        output.readOnly = true;
+        output.rows = 4;
+        output.cols = 60;
+        output.value = server.token;
+        label.append(output);
+        paragraph.append(label);
+        container.append(paragraph);
+      }
+      displayedExpiry = result.expiresAt;
+    }
+    message.textContent = 'Tokens expire at ' + new Date(result.expiresAt * 1000).toLocaleString() + '. (checks for new tokens every minute)';
+  } catch (error) {
+    message.textContent = error.message + '. Retrying in one minute.';
+  }
+}
+refreshPresetTokens();
+setInterval(refreshPresetTokens, 60000);
+const status = document.getElementById('websocket-status');
+const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/connection-test');
+let succeeded = false;
+const timeout = setTimeout(() => {
+  status.textContent = 'WebSocket connection timed out';
+  socket.close();
+}, 10000);
+socket.onmessage = event => {
+  if (event.data !== 'Connection succeeded') return;
+  succeeded = true;
+  clearTimeout(timeout);
+  status.textContent = 'WebSocket connection succeeded (relay should work)';
+};
+socket.onerror = () => {
+  clearTimeout(timeout);
+  status.textContent = 'WebSocket connection failed (relay might be broken)';
+};
+socket.onclose = event => {
+  clearTimeout(timeout);
+  if (!succeeded) status.textContent = 'WebSocket connection failed (relay might be broken) (code ' + event.code + ')';
+};
+document.getElementById('token-form').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  const output = document.getElementById('token-output');
+  const message = document.getElementById('token-status');
+  output.value = '';
+  message.textContent = 'generating your token...';
+  button.disabled = true;
+  try {
+    const response = await fetch('/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target: form.elements.target.value.trim(), secret: form.elements.secret.value })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'uh oh token didnt generate (tell me irl so i fix)');
+    output.value = result.token;
+    message.textContent = 'Token for server:' + result.target + ' successfully generated. **WORKS FOR ONE HOUR.** Dont come to me whining about how you cant connect, redo the token if it expires.';
+  } catch (error) { message.textContent = error.message; }
+  finally { form.elements.secret.value = ''; button.disabled = false; }
+};
+</script>
+</body>
+</html>
