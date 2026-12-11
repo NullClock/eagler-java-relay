@@ -5,6 +5,7 @@ A WebSocket relay for Eaglercraft 26.2, made by o_xer.
 It handles two jobs:
 
 - `/minecraft` forwards Minecraft Java traffic.
+- Default-port Java server addresses use Minecraft DNS SRV records when available, while tokens remain scoped to the address entered in the client.
 - `/` handles Eaglercraft 1.8 LAN signaling. The actual world traffic stays peer-to-peer over WebRTC.
 
 ## Run it on a VPS
@@ -19,6 +20,8 @@ RELAY_PUBLIC=1 npm start
 ```
 
 The relay listens on port `8787` by default. Use `ws://host:8787` locally or put it behind HTTPS and connect with `wss://relay.example.com`.
+
+On Windows, running the Node relay automatically keeps the computer and display awake and resets the user inactivity timer every 15 seconds to prevent normal idle locking. The helper uses a zero-distance mouse input; it does not move the cursor or press keys. Normal idle behavior resumes when the relay exits. This does not unlock an already locked session or override manual locking, manual sleep, laptop-lid actions, or enforced security policies. Set `RELAY_KEEP_AWAKE=0` to disable this behavior. No permanent power-plan or lock-setting changes are made.
 
 To run it privately, set a secret:
 
@@ -42,13 +45,35 @@ Do not enable `RELAY_ALLOW_PRIVATE` on a public relay.
 
 ## Standalone client
 
-The Node relay can serve the standalone client from `http://127.0.0.1:8787/`. This avoids browser restrictions that can block local relay connections when the HTML file is opened directly.
+Open `http://127.0.0.1:8787/` (or the relay's LAN IP address) for the original plain panel. The React dashboard is available at `/newui`, with a live WebSocket test, shared server tokens, copy buttons, and a custom token form. The new layout adapts to phones and desktop screens. Both pages use the same relay and token endpoints.
 
-By default it looks for `../eaglercraft-26.2-single.html`. Set `RELAY_CLIENT_HTML` if the file is somewhere else:
+The React website source is in `ui/panel.jsx` and `ui/panel.css`; the original panel is in `src/legacy-panel.html`. `npm start` automatically builds the React website into the self-contained `src/panel.html` before starting the relay. To build the new website on its own, run `npm run build:panel`. React is bundled locally, so the browser does not need a CDN connection.
+
+The page also tests a WebSocket connection to `/connection-test` and provides a token form. Enter a Java server address and the relay secret to generate a token valid for that server for one hour. The secret is required to keep private relay access restricted. The WebSocket test checks transport connectivity only; it does not test a Minecraft server connection or authenticate to one.
+
+Above the form, the page publishes 24-hour tokens for `bagelsmp.com:25565`, `xena.wtf:25565`, and `crackedpvp.club:25565`. Anyone who can access the page can use these tokens. The page checks `/preset-tokens` every minute; the server replaces the cached tokens when requested within five minutes of expiry. Tokens already copied into a client retain their original expiry. Generating tokens for other servers still requires the relay secret.
+
+The Node relay can serve the standalone client from `http://127.0.0.1:8787/client`. This avoids browser restrictions that can block local relay connections when the HTML file is opened directly.
+
+By default it looks for `../eaglercraft-26.2-single.html`. If that file is missing, the relay still starts with the connection test page. Set `RELAY_CLIENT_HTML` if the file is somewhere else:
 
 ```bash
 RELAY_CLIENT_HTML=/absolute/path/to/client.html RELAY_PUBLIC=1 npm start
 ```
+
+## Render (free public relay)
+
+The root `render.yaml` defines a free Node web service with public access and no website or token-generation endpoints. Create a Blueprint from this repository in Render, or use `npm ci --omit=dev` as the build command and `node src/server.js` as the start command. The health check path is `/health`.
+
+The Blueprint sets `RELAY_PUBLIC=1`, `RELAY_WEB_UI=0`, `RELAY_ALLOW_PRIVATE=0`, and `HOST=0.0.0.0`. Leave `PORT` to Render. Connect using the service's `wss://...onrender.com` address without a port or access token. Free instances can sleep after idle periods and are subject to Render's bandwidth and usage limits.
+
+## Heroku
+
+Deploy this repository with Heroku's Node.js buildpack. The `Procfile` starts a public, headless relay directly: `RELAY_PUBLIC=1`, `RELAY_WEB_UI=0`, `RELAY_ALLOW_PRIVATE=0`, and `HOST=0.0.0.0`. It does not build or serve either website, the standalone client, or token-generation endpoints. `/health` remains available for monitoring. The server binds to Heroku's `PORT` automatically. Do not set a fixed `PORT` config var.
+
+Public mode does not require a relay secret or client tokens. Running `npm start` locally retains both local website UIs and your existing environment settings.
+
+Use the app's actual Heroku hostname with `wss://` in the client, without `:8787`. Use a single web dyno because LAN rooms are stored in process memory. Active WebSockets receive a ping every 25 seconds to avoid idle proxy timeouts; dyno restarts still disconnect clients. Windows keep-awake behavior is automatically skipped on Heroku's Linux runtime.
 
 ## Docker
 
